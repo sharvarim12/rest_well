@@ -9,8 +9,5 @@
       "/api/*"
     ]
   },
-  "vars": {
-    "SUPABASE_URL": "",
-    "SUPABASE_PUBLISHABLE_KEY": ""
-  }
+  "keep_vars": true
 }

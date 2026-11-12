@@ -4,7 +4,7 @@ let settings=JSON.parse(localStorage.getItem('rw-goals')||'{"target":8,"wake":"0
 const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',4500)};
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
 const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:d.toLocaleDateString('en-CA'),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
-async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Error(data.error);return data;}
+async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error),{status:res.status});return data;}
 function render(){const latest=readings[0],plan=recommend(latest,settings);$('plan-goals').textContent=localStorage.getItem('rw-goals')===null?'Using defaults: 8 hours of sleep · 7:00 a.m. wake-up. Change these in Settings.':'Built around your saved sleep goal and wake-up time.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${settings.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart;$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=(()=>{let [h,m]=plan.bedtime.split(':').map(Number);let n=(h*60+m-plan.windDown+1440)%1440;return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`})();$('bedtime').textContent=plan.bedtime;$('bed-note').textContent=`A ${settings.target}-hour window before your ${settings.wake} wake-up.`;$('reason').textContent=plan.reason;
 const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
 $('rows').replaceChildren();for(const r of readings){const tr=document.createElement('tr');[r.date,duration(r.sleep_minutes),duration(r.screen_minutes),r.late_screen_minutes+' min',r.source].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$('rows').append(tr)}$('history-status').textContent=demo?'Demo mode: readings stay in this browser. Sample data is labeled.':'Your latest 90 readings. Only your account can access them.';const f=$('goals');f.elements.namedItem("target").value=settings.target;f.wake.value=settings.wake;
@@ -15,9 +15,61 @@ document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{['dashboard',
 const openLog=()=>{$('reading').reset();$('reading').date.value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('reading').onsubmit=async e=>{e.preventDefault();const f=e.target;try{const r=validateReading({date:f.date.value,sleep_minutes:Math.round(Number(f.sleep.value)*60),screen_minutes:Number(f.screen.value),late_screen_minutes:Number(f.late.value)});if(demo){readings=readings.filter(x=>x.date!==r.date);readings.push(r);localStorage.setItem('rw-demo',JSON.stringify(readings))}else await api('POST',r);await load();$('log').close();toast('Reading saved. Your evening plan is ready.')}catch(e){toast(e.message)}};
 $('goals').onsubmit=e=>{e.preventDefault();settings={target:Number(e.target.elements.namedItem("target").value),wake:e.target.wake.value};localStorage.setItem('rw-goals',JSON.stringify(settings));render();toast('Goals saved.')};
-$('account').onclick=async()=>{if(token){token=null;sessionStorage.removeItem('rw-token');await load();toast('Signed out. Demo mode is active.')}else{$('auth-info').textContent=config.configured?'Sign in to save readings securely.':'Cloud storage is not configured yet. Demo mode works without an account.';$('auth').showModal()}};
-async function login(signup=false){if(!config.configured){toast('Configure Supabase to enable accounts.');return}const f=$('login');if(!f.reportValidity())return;try{const res=await fetch(config.url+'/auth/v1/'+(signup?'signup':'token?grant_type=password'),{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email:f.email.value,password:f.password.value})});const data=await res.json();if(!res.ok)throw Error(data.msg||data.error_description||'Unable to sign in');if(!data.access_token){toast('Check your email to confirm your account, then sign in.');return}token=data.access_token;sessionStorage.setItem('rw-token',token);await load();$('auth').close();f.reset();toast('Welcome to your private dashboard.')}catch(e){toast(e.message)}}
-$('login').onsubmit=e=>{e.preventDefault();login()};$('signup').onclick=()=>login(true);
+$('account').onclick=async()=>{if(token){token=null;sessionStorage.removeItem('rw-token');await load();toast('Signed out. Demo mode is active.')}else{$('login-status').textContent='';$('auth-info').textContent=config.configured?'Sign in to save readings securely.':'Cloud storage is not configured yet. Demo mode works without an account.';$('auth').showModal()}};
+function authMessage(data,status,fallback){
+  if(status===429)return 'Too many requests. Wait before trying again. If the email limit persists, contact Restwise support.';
+  if(data.error_code==='email_not_confirmed')return 'Confirm your email before signing in. Check your inbox and spam folder.';
+  if(data.error_code==='invalid_credentials')return 'Email or password is incorrect. Try again or reset your password.';
+  return fallback;
+}
+async function submitCredentials(e,signup){
+  e.preventDefault();
+  const form=e.currentTarget,status=$(signup?'signup-status':'login-status');
+  const button=form.querySelector('button.primary');
+  if(button.disabled)return;
+  if(!config.configured){status.textContent='Accounts are temporarily unavailable. Please try again later.';return}
+  if(signup&&form.password.value!==form.confirmation.value){status.textContent='The passwords do not match.';return}
+  const email=form.email.value.trim(),password=form.password.value;
+  button.disabled=true;
+  status.textContent=signup?'Requesting a verification email…':'Signing in…';
+  try{
+    const endpoint=signup?'signup':'token?grant_type=password';
+    const res=await fetch(config.url+'/auth/v1/'+endpoint,{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+    const data=await res.json();
+    if(!res.ok){status.textContent=authMessage(data,res.status,signup?'Unable to create the account. Check your details and try again.':'Unable to sign in. Try again.');return}
+    if(signup){
+      form.password.value='';form.confirmation.value='';
+      $('login').email.value=email;
+      status.textContent='Check your inbox and spam folder for a verification link. If you already have an account, sign in or reset your password.';
+      return;
+    }
+    if(!data.access_token){status.textContent='Sign-in did not return a session. Please try again.';return}
+    token=data.access_token;
+    sessionStorage.setItem('rw-token',token);
+    form.reset();status.textContent='';$('auth').close();
+    await loadSignedIn();
+  }catch{status.textContent='Could not reach the account service. Please try again.'}
+  finally{button.disabled=false}
+}
+async function loadSignedIn(){
+  try{await load();toast('Welcome to your private dashboard.')}
+  catch(e){
+    if(e.status===401){token=null;sessionStorage.removeItem('rw-token');await load();toast('Session expired. Sign in again.');return}
+    demo=false;readings=[];render();toast('You are signed in, but your readings could not be loaded. Refresh to try again.');
+  }
+}
+$('login').onsubmit=e=>submitCredentials(e,false);
+$('signup-form').onsubmit=e=>submitCredentials(e,true);
+$('signup').onclick=()=>{
+  const form=$('signup-form');
+  form.reset();form.email.value=$('login').email.value;
+  $('signup-status').textContent='';$('login').password.value='';
+  $('auth').close();$('signup-dialog').showModal();
+};
+$('back-to-login').onclick=()=>{
+  $('signup-dialog').close();$('signup-form').reset();
+  $('login-status').textContent='';$('auth').showModal();
+};
 $('clear').onclick=async()=>{if(!confirm('Delete all your readings? This cannot be undone.'))return;try{if(demo)localStorage.setItem('rw-demo','[]');else await api('DELETE');await load();toast('Readings deleted.')}catch(e){toast(e.message)}};
 $('export').onclick=()=>{const csv=['date,sleep_minutes,screen_minutes,late_screen_minutes,source',...readings.map(r=>[r.date,r.sleep_minutes,r.screen_minutes,r.late_screen_minutes,r.source].join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='restwise-readings.csv';a.click();URL.revokeObjectURL(url)};
 const recoveryParams=new URLSearchParams(location.hash.slice(1));
@@ -44,7 +96,7 @@ $('recover-form').onsubmit=async e=>{
       method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},
       body:JSON.stringify({email:form.email.value.trim()})
     });
-    if(!res.ok)throw Error();
+    if(!res.ok){status.textContent=authMessage({},res.status,'Could not request a reset link. Please try again later.');return}
     status.textContent='If an account exists for that email, check your inbox for a reset link.';
   }catch{status.textContent='Could not request a reset link. Please try again later.'}
   finally{button.disabled=false}
@@ -81,7 +133,7 @@ $('reset-form').onsubmit=async e=>{
   }catch{status.textContent='Unable to complete the request. Please try again.'}
   finally{button.disabled=false}
 };
-try{config=await fetch('/api/config').then(r=>r.json())}catch{}try{await load()}catch(e){toast(e.message);token=null;sessionStorage.removeItem('rw-token');await load()}
+try{config=await fetch('/api/config').then(r=>r.json())}catch{}if(token)await loadSignedIn();else await load();
 
 if(isResetPage){
   if(recoveryToken&&config.configured)$('reset-dialog').showModal();
