@@ -1,9 +1,9 @@
 import {validateReading,recoveryPlan} from './engine.js';
-const $=id=>document.getElementById(id), day=()=>new Date().toLocaleDateString('en-CA');
+const $=id=>document.getElementById(id), day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 let settings=JSON.parse(localStorage.getItem('rw-goals')||'{"target":8,"wake":"07:00"}'),token=sessionStorage.getItem('rw-token'),config={},readings=[],demo=true;
 const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',4500)};
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
-const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:d.toLocaleDateString('en-CA'),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
+const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:day(d),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
 async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error),{status:res.status});return data;}
 function render(){const latest=readings[0],plan=recoveryPlan(readings,settings,day());$('plan-goals').textContent=localStorage.getItem('rw-goals')===null?'Using defaults: 8 hours of sleep · 7:00 a.m. wake-up. Change these in Settings.':'Built around your saved sleep goal and wake-up time.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${settings.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart;$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart;$('wind-routine').textContent=plan.windDown+' min · '+plan.routine;$('bedtime').textContent=plan.bedtime;$('bed-note').textContent=`A ${settings.target}-hour window before your ${settings.wake} wake-up.`;$('reason').textContent=plan.reason;
 const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
@@ -12,8 +12,25 @@ $('rows').replaceChildren();for(const r of readings){const tr=document.createEle
 async function load(){demo=!token;readings=demo?JSON.parse(localStorage.getItem('rw-demo')||'null')||sample():await api();readings.sort((a,b)=>b.date.localeCompare(a.date));render()}
 $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{['dashboard','history','settings'].forEach(id=>$(id).hidden=id!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b))});
-const openLog=()=>{$('reading').reset();$('reading').date.value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-$('reading').onsubmit=async e=>{e.preventDefault();const f=e.target;try{const r=validateReading({date:f.date.value,sleep_minutes:Math.round(Number(f.sleep.value)*60),screen_minutes:Number(f.screen.value),late_screen_minutes:Number(f.late.value)});if(demo){readings=readings.filter(x=>x.date!==r.date);readings.push(r);localStorage.setItem('rw-demo',JSON.stringify(readings))}else await api('POST',r);await load();$('log').close();toast('Reading saved. Your evening plan is ready.')}catch(e){toast(e.message)}};
+const openLog=()=>{$('reading').reset();$('reading').elements.namedItem('date').value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('reading').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget,button=e.submitter||form.querySelector('button.primary');
+  if(button.disabled)return;
+  const fields=new FormData(form);
+  button.disabled=true;
+  try{
+    const r=validateReading({date:String(fields.get('date')??''),sleep_minutes:Math.round(Number(fields.get('sleep'))*60),screen_minutes:Number(fields.get('screen')),late_screen_minutes:Number(fields.get('late'))});
+    if(demo){
+      const saved=JSON.parse(localStorage.getItem('rw-demo')||'[]');
+      localStorage.setItem('rw-demo',JSON.stringify([...(saved||[]).filter(x=>x.date!==r.date),r]));
+    }else await api('POST',r);
+    $('log').close();
+    try{await load();toast('Reading saved. Your evening plan is ready.')}
+    catch{toast('Reading saved. Refresh to see the updated history.')}
+  }catch(e){toast(e.message||'Could not save your reading. Try again.')}
+  finally{button.disabled=false}
+};
 $('goals').onsubmit=e=>{e.preventDefault();settings={target:Number(e.target.elements.namedItem("target").value),wake:e.target.wake.value};localStorage.setItem('rw-goals',JSON.stringify(settings));render();toast('Goals saved.')};
 $('account').onclick=async()=>{if(token){token=null;sessionStorage.removeItem('rw-token');await load();toast('Signed out. Demo mode is active.')}else{$('login-status').textContent='';$('auth-info').textContent=config.configured?'Sign in to save readings securely.':'Cloud storage is not configured yet. Demo mode works without an account.';$('auth').showModal()}};
 function authMessage(data,status,fallback){
