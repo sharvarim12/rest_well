@@ -5,7 +5,7 @@ const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTim
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
 const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:d.toLocaleDateString('en-CA'),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
 async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error),{status:res.status});return data;}
-function render(){const latest=readings[0],plan=recommend(latest,settings);$('plan-goals').textContent=localStorage.getItem('rw-goals')===null?'Using defaults: 8 hours of sleep · 7:00 a.m. wake-up. Change these in Settings.':'Built around your saved sleep goal and wake-up time.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${settings.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart;$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=(()=>{let [h,m]=plan.bedtime.split(':').map(Number);let n=(h*60+m-plan.windDown+1440)%1440;return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`})();$('bedtime').textContent=plan.bedtime;$('bed-note').textContent=`A ${settings.target}-hour window before your ${settings.wake} wake-up.`;$('reason').textContent=plan.reason;
+function render(){const latest=readings[0],plan=recommend(latest,settings);$('plan-goals').textContent=localStorage.getItem('rw-goals')===null?'Using defaults: 8 hours of sleep · 7:00 a.m. wake-up. Change these in Settings.':'Built around your saved sleep goal and wake-up time.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${settings.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart;$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=(()=>{let [h,m]=plan.bedtime.split(':').map(Number);let n=(h*60+m-plan.windDown+1440)%1440;return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`})();$('bedtime').textContent=plan.bedtime;$('bed-note').textContent=`A ${settings.target}-hour window before your ${settings.wake} wake-up.`;$('reason').textContent=plan.reason;
 const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
 $('rows').replaceChildren();for(const r of readings){const tr=document.createElement('tr');[r.date,duration(r.sleep_minutes),duration(r.screen_minutes),r.late_screen_minutes+' min',r.source].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$('rows').append(tr)}$('history-status').textContent=demo?'Demo mode: readings stay in this browser. Sample data is labeled.':'Your latest 90 readings. Only your account can access them.';const f=$('goals');f.elements.namedItem("target").value=settings.target;f.wake.value=settings.wake;
 }
@@ -36,6 +36,10 @@ async function submitCredentials(e,signup){
     const endpoint=signup?'signup':'token?grant_type=password';
     const res=await fetch(config.url+'/auth/v1/'+endpoint,{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
     const data=await res.json();
+    if(!res.ok&&!signup&&data.error_code==='invalid_credentials'&&$('auth').open){
+      openSignup(email,'We couldn’t sign you in. If you’re new, create an account below. Already registered? Go back to sign in or reset your password.');
+      return;
+    }
     if(!res.ok){status.textContent=authMessage(data,res.status,signup?'Unable to create the account. Check your details and try again.':'Unable to sign in. Try again.');return}
     if(signup){
       form.password.value='';form.confirmation.value='';
@@ -60,13 +64,17 @@ async function loadSignedIn(){
 }
 $('login').onsubmit=e=>submitCredentials(e,false);
 $('signup-form').onsubmit=e=>submitCredentials(e,true);
-$('signup').onclick=()=>{
+function openSignup(email='',message=''){
   const form=$('signup-form');
-  form.reset();form.email.value=$('login').email.value;
-  $('signup-status').textContent='';$('login').password.value='';
-  $('auth').close();$('signup-dialog').showModal();
-};
+  form.reset();form.email.value=email;
+  $('signup-status').textContent=message;$('login').password.value='';
+  if($('auth').open)$('auth').close();
+  $('signup-dialog').showModal();
+}
+$('signup').onclick=()=>openSignup($('login').email.value);
+$('create-account').onclick=()=>openSignup();
 $('back-to-login').onclick=()=>{
+  $('login').email.value=$('signup-form').email.value;
   $('signup-dialog').close();$('signup-form').reset();
   $('login-status').textContent='';$('auth').showModal();
 };
