@@ -16,6 +16,15 @@ Open the URL printed by Wrangler. Demo mode works without Supabase. Sample readi
 4. For Cloudflare, set the same two environment variables on the Worker. The publishable key is intentionally public; row-level security protects records. Keep `.dev.vars` out of Git.
 5. Restart the development server. Create an account, confirm your email, then sign in.
 
+## Password recovery
+In Supabase Auth → URL Configuration, add the exact allowed redirect URL
+`https://YOUR-WORKER-HOST/?reset-password=1` (and the equivalent local URL if testing locally).
+Use a recovery email template that links to `{{ .ConfirmationURL }}`.
+From **Sign in → Forgot password?**, request a link for an existing test account,
+open it, set a new password, then sign in with the new password. Verify that an
+expired link lets you request a replacement. Configure custom SMTP for users
+outside the Supabase project team.
+
 ## GitHub and Cloudflare
 1. Create a private GitHub repository and push this folder as its root. The starter is stored in the private repository `sharvarim12/rest_well`.
 2. Run `npm install` and commit the generated package-lock.json. Use `npm ci` in CI once that lockfile is committed. Wrangler's major version is constrained; the exact installed version is not pinned in this package.

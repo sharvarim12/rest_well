@@ -20,4 +20,74 @@ async function login(signup=false){if(!config.configured){toast('Configure Supab
 $('login').onsubmit=e=>{e.preventDefault();login()};$('signup').onclick=()=>login(true);
 $('clear').onclick=async()=>{if(!confirm('Delete all your readings? This cannot be undone.'))return;try{if(demo)localStorage.setItem('rw-demo','[]');else await api('DELETE');await load();toast('Readings deleted.')}catch(e){toast(e.message)}};
 $('export').onclick=()=>{const csv=['date,sleep_minutes,screen_minutes,late_screen_minutes,source',...readings.map(r=>[r.date,r.sleep_minutes,r.screen_minutes,r.late_screen_minutes,r.source].join(','))].join('\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='restwise-readings.csv';a.click();URL.revokeObjectURL(url)};
+const recoveryParams=new URLSearchParams(location.hash.slice(1));
+const isResetPage=new URLSearchParams(location.search).get('reset-password')==='1';
+let recoveryToken=isResetPage&&recoveryParams.get('type')==='recovery'?recoveryParams.get('access_token'):null;
+if(isResetPage)history.replaceState(history.state,'',location.pathname+location.search);
+
+$('forgot-password').onclick=()=>{
+  $('recover-form').reset();
+  $('recover-form').email.value=$('login').email.value;
+  $('recover-status').textContent='';
+  $('auth').close();
+  $('recover-dialog').showModal();
+};
+$('recover-form').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget,status=$('recover-status'),button=form.querySelector('[type="submit"],button.primary');
+  if(!config.configured){status.textContent='Password reset is unavailable until accounts are configured.';return}
+  button.disabled=true;
+  status.textContent='Requesting a reset link…';
+  try{
+    const redirect=new URL('/?reset-password=1',location.origin);
+    const res=await fetch(config.url+'/auth/v1/recover?redirect_to='+encodeURIComponent(redirect.href),{
+      method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},
+      body:JSON.stringify({email:form.email.value.trim()})
+    });
+    if(!res.ok)throw Error();
+    status.textContent='If an account exists for that email, check your inbox for a reset link.';
+  }catch{status.textContent='Could not request a reset link. Please try again later.'}
+  finally{button.disabled=false}
+};
+
+$('reset-dialog').addEventListener('close',()=>{
+  recoveryToken=null;
+  $('reset-form').reset();
+  if(isResetPage)history.replaceState(history.state,'',location.pathname);
+});
+$('reset-form').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget,status=$('reset-status'),button=form.querySelector('button.primary');
+  if(!recoveryToken||!config.configured){status.textContent='Request a new reset link and try again.';return}
+  if(form.password.value!==form.confirmation.value){status.textContent='The passwords do not match.';return}
+  button.disabled=true;
+  try{
+    const res=await fetch(config.url+'/auth/v1/user',{
+      method:'PUT',headers:{apikey:config.key,Authorization:'Bearer '+recoveryToken,'Content-Type':'application/json'},
+      body:JSON.stringify({password:form.password.value})
+    });
+    if(!res.ok){
+      status.textContent=res.status===401||res.status===403?'This link is no longer valid. Request a new one.':'Could not save this password. Try a different password or request a new link.';
+      return;
+    }
+    recoveryToken=null;
+    token=null;
+    sessionStorage.removeItem('rw-token');
+    await load();
+    $('reset-dialog').close();
+    $('login').reset();
+    $('auth-info').textContent='Password updated. Sign in with your new password.';
+    $('auth').showModal();
+  }catch{status.textContent='Unable to complete the request. Please try again.'}
+  finally{button.disabled=false}
+};
 try{config=await fetch('/api/config').then(r=>r.json())}catch{}try{await load()}catch(e){toast(e.message);token=null;sessionStorage.removeItem('rw-token');await load()}
+
+if(isResetPage){
+  if(recoveryToken&&config.configured)$('reset-dialog').showModal();
+  else{
+    history.replaceState(history.state,'',location.pathname);
+    $('recover-status').textContent='This reset link is unavailable or expired. Request a new link.';
+    $('recover-dialog').showModal();
+  }
+}
