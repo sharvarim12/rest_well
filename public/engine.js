@@ -14,3 +14,27 @@ export function recommend(r, settings={}) {
  const detox=r.late_screen_minutes>30?60:30;
  return {bedtime:clock(bedtime),detox,detoxStart:clock(bedtime-detox),windDown:short?30:20,reason:`You logged ${(r.sleep_minutes/60).toFixed(1)} hours of sleep and ${r.late_screen_minutes} minutes of screens in the two hours before bed. ${short?'Protect your chosen sleep window and give yourself a gentler evening.':'Keep your sleep schedule consistent.'} ${detox===60?'Try a longer screen-free buffer tonight.':'Start with a 30-minute screen-free buffer.'}`};
 }
+
+export function recoveryPlan(readings, settings, today) {
+ const cutoff=new Date(today+'T00:00:00Z');
+ cutoff.setUTCDate(cutoff.getUTCDate()-6);
+ const since=cutoff.toISOString().slice(0,10);
+ const recent=[...new Map(readings.filter(r=>r.date>=since&&r.date<=today)
+  .map(r=>[r.date,r])).values()].sort((a,b)=>b.date.localeCompare(a.date));
+ const latest=recent[0];
+ const base=recommend(latest,settings);
+ const goal=(Number(settings.target)||8)*60;
+ const shortNights=recent.filter(r=>r.sleep_minutes<goal).length;
+ const [h,m]=base.bedtime.split(':').map(Number);
+ const clock=minutes=>{
+  const n=(minutes+1440)%1440;
+  return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+ };
+ const windDown=shortNights>=2?40:base.windDown;
+ const detox=Math.max(base.detox,windDown);
+ const reason=latest
+  ? `Based on ${latest.source==='sample'?'sample readings (demo)':'your check-ins'} from the last 7 days: ${shortNights} of ${recent.length} logged nights were below your sleep goal. Latest: ${latest.date}. ${base.reason}`
+  : 'No check-ins in the last 7 days. This is a starter routine; log a recent reading to personalize it.';
+ return {...base,windDown,detox,reason,windStart:clock(h*60+m-windDown),detoxStart:clock(h*60+m-detox),
+  routine:`5 min to set out tomorrow’s essentials · ${windDown-10} min to read or relax · 5 min to get ready for bed.`};
+}
