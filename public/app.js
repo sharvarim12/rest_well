@@ -1,5 +1,16 @@
 import {validateReading,recoveryPlan} from './engine.js';
 const $=id=>document.getElementById(id), day=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const themePicker=$('theme-picker');
+function applyTheme(value){
+  const theme=[...themePicker.options].some(option=>option.value===value)?value:'sage';
+  document.documentElement.dataset.theme=theme;
+  themePicker.value=theme;
+}
+applyTheme(localStorage.getItem('rw-theme'));
+themePicker.addEventListener('change',()=>{
+  applyTheme(themePicker.value);
+  localStorage.setItem('rw-theme',themePicker.value);
+});
 let settings=JSON.parse(localStorage.getItem('rw-goals')||'{"target":8,"wake":"07:00"}'),token=sessionStorage.getItem('rw-token'),config={},readings=[],demo=true;
 const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',4500)};
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
