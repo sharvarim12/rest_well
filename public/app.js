@@ -22,7 +22,7 @@ $('rows').replaceChildren();for(const r of readings){const tr=document.createEle
 }
 async function load(){demo=!token;readings=demo?JSON.parse(localStorage.getItem('rw-demo')||'null')||sample():await api();readings.sort((a,b)=>b.date.localeCompare(a.date));render()}
 $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
-document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{['dashboard','history','settings'].forEach(id=>$(id).hidden=id!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b))});
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{['dashboard','history','goals-connections','settings'].forEach(id=>$(id).hidden=id!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b))});
 const openLog=()=>{$('reading').reset();$('reading').elements.namedItem('date').value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('reading').onsubmit=async e=>{
   e.preventDefault();
