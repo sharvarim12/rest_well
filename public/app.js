@@ -16,7 +16,7 @@ const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTim
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
 const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:day(d),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
 async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error),{status:res.status});return data;}
-function render(){const latest=readings[0],plan=recoveryPlan(readings,settings,day());$('plan-goals').textContent=(settings.target?'Sleep goal: ':'Default sleep goal: ')+plan.target+' hours.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${plan.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart??'—';$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart??'—';$('wind-routine').textContent=plan.windDown+' min before bed · '+plan.routine;$('bedtime').textContent=plan.bedtime??'—';$('bed-note').textContent=plan.wake?`A ${plan.target}-hour window before your ${plan.wake} wake-up.`:'Set your wake-up time in Goals & connections for exact times.';$('screen-plan').textContent=plan.screenBudget?`Up to ${plan.screenBudget} recreational screen minutes ${plan.wake?'between '+plan.screenStart+' and '+plan.detoxStart:'in the final two hours before bed, before your screen-free window'}. Then put recreational screens away.`:'Plan no recreational screen time in the final two hours before bed.';$('reason').textContent=plan.reason;
+function render(){const latest=readings[0],plan=recoveryPlan(readings,settings,day());$('plan-goals').textContent=(settings.target?'Sleep goal: ':'Default sleep goal: ')+plan.target+' hours.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('profile-open').hidden=!token;$('account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${plan.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart??'—';$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart??'—';$('wind-routine').textContent=plan.windDown+' min before bed · '+plan.routine;$('bedtime').textContent=plan.bedtime??'—';$('bed-note').textContent=plan.wake?`A ${plan.target}-hour window before your ${plan.wake} wake-up.`:'Set your wake-up time in Goals & connections for exact times.';$('screen-plan').textContent=plan.screenBudget?`Up to ${plan.screenBudget} recreational screen minutes ${plan.wake?'between '+plan.screenStart+' and '+plan.detoxStart:'in the final two hours before bed, before your screen-free window'}. Then put recreational screens away.`:'Plan no recreational screen time in the final two hours before bed.';$('reason').textContent=plan.reason;
 const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
 $('rows').replaceChildren();for(const r of readings){const tr=document.createElement('tr');[r.date,duration(r.sleep_minutes),duration(r.screen_minutes),r.late_screen_minutes+' min',r.source].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$('rows').append(tr)}$('history-status').textContent=demo?'Demo mode: readings stay in this browser. Sample data is labeled.':'Your latest 90 readings. Only your account can access them.';const f=$('goals');f.elements.namedItem("target").value=plan.target;f.wake.value=settings.wake??'';f.elements.namedItem('screenBudget').value=settings.screenBudget??'';
 }
@@ -169,6 +169,58 @@ $('reset-form').onsubmit=async e=>{
   }catch{status.textContent='Unable to complete the request. Please try again.'}
   finally{button.disabled=false}
 };
+const sayings=['Rest is part of the plan.','One small reset can change the rest of your evening.','You don’t have to finish everything today.','Give tomorrow-you a little head start.','Small habits count, even on messy days.','It’s okay to log off and slow down.','A fresh start can be as simple as putting your phone down.'];
+const sayingKey='rw-saying:'+day();
+let sayingIndex=localStorage.getItem(sayingKey);
+if(sayingIndex===null){sayingIndex=String(Math.floor(Math.random()*sayings.length));localStorage.setItem(sayingKey,sayingIndex)}
+$('daily-saying').textContent=sayings[Number(sayingIndex)]??sayings[0];
+async function profileRequest(path,method='GET',body,access=token){
+  const response=await fetch(config.url+'/auth/v1/'+path,{method,headers:{apikey:config.key,'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  if(!response.ok)throw Error(response.status===401?'Session expired. Sign in again.':'Could not complete this request. Check your details and try again.');
+  return response.json();
+}
+$('profile-open').onclick=async()=>{
+  const form=$('profile-name-form');
+  form.reset();form.querySelector('button').disabled=true;
+  $('profile-email').textContent='—';$('profile-status').textContent='Loading your profile…';
+  $('profile-password-details').open=false;
+  $('profile').showModal();
+  try{
+    const user=await profileRequest('user');
+    $('profile-email').textContent=user.email||'Not available';
+    form.elements.namedItem('displayName').value=user.user_metadata?.display_name||user.user_metadata?.full_name||'';
+    form.querySelector('button').disabled=false;
+    $('profile-status').textContent='';
+  }catch(e){$('profile-status').textContent=e.message}
+};
+$('profile-name-form').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget,button=form.querySelector('button');
+  button.disabled=true;
+  try{
+    await profileRequest('user','PUT',{data:{display_name:form.elements.namedItem('displayName').value.trim()}});
+    $('profile-status').textContent='Name saved.';
+  }catch(e){$('profile-status').textContent=e.message}
+  finally{button.disabled=false}
+};
+$('profile-password').onsubmit=async e=>{
+  e.preventDefault();
+  const form=e.currentTarget,status=$('profile-password-status'),button=form.querySelector('button');
+  const fields=new FormData(form);
+  if(fields.get('password')!==fields.get('confirmation')){status.textContent='The passwords do not match.';return}
+  button.disabled=true;
+  try{
+    const user=await profileRequest('user');
+    const verified=await profileRequest('token?grant_type=password','POST',{email:user.email,password:fields.get('current')},null);
+    if(!verified.access_token||verified.user?.id!==user.id)throw Error('Could not verify your current password.');
+    await profileRequest('user','PUT',{password:fields.get('password')},verified.access_token);
+    token=verified.access_token;sessionStorage.setItem('rw-token',token);
+    form.reset();status.textContent='Password updated.';
+  }catch(e){status.textContent=e.message}
+  finally{button.disabled=false}
+};
+$('profile').addEventListener('close',()=>{$('profile-password').reset();$('profile-password-status').textContent=''});
+$('profile-signout').onclick=()=>{$('profile').close();$('account').click()};
 try{config=await fetch('/api/config').then(r=>r.json())}catch{}if(token)await loadSignedIn();else await load();
 
 if(isResetPage){
