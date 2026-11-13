@@ -16,14 +16,46 @@ const toast=s=>{$('toast').textContent=s;$('toast').style.display='block';setTim
 const duration=n=>`${Math.floor(n/60)}h ${n%60}m`;
 const sample=()=>[390,435,420,465,405,450,420].map((sleep,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {date:day(d),sleep_minutes:sleep,screen_minutes:[270,210,240,180,300,200,245][i],late_screen_minutes:[45,20,40,10,70,15,50][i],source:'sample'}}).reverse();
 async function api(method='GET',body){const res=await fetch('/api/readings',{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error),{status:res.status});return data;}
-function render(){const latest=readings[0],plan=recoveryPlan(readings,settings,day());$('plan-goals').textContent=(settings.target?'Sleep goal: ':'Default sleep goal: ')+plan.target+' hours.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('profile-open').hidden=!token;$('account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${plan.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart??'—';$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart??'—';$('wind-routine').textContent=plan.windDown+' min before bed · '+plan.routine;$('bedtime').textContent=plan.bedtime??'—';$('bed-note').textContent=plan.wake?`A ${plan.target}-hour window before your ${plan.wake} wake-up.`:'Set your wake-up time in Goals & connections for exact times.';$('screen-plan').textContent=plan.screenBudget?`Up to ${plan.screenBudget} recreational screen minutes ${plan.wake?'between '+plan.screenStart+' and '+plan.detoxStart:'in the final two hours before bed, before your screen-free window'}. Then put recreational screens away.`:'Plan no recreational screen time in the final two hours before bed.';$('reason').textContent=plan.reason;
+let supportOwner, supportEntries=new Map(), dismissedSupport='';
+function supportSession(){
+  if(supportOwner!==token){
+    supportOwner=token;supportEntries=new Map();dismissedSupport='';
+  }
+}
+function renderSupport(plan){
+  supportSession();
+  const today=day(), cutoff=new Date(today+'T00:00:00Z');
+  cutoff.setUTCDate(cutoff.getUTCDate()-6);
+  const since=cutoff.toISOString().slice(0,10);
+  const recent=readings.filter(r=>r.source!=='sample'&&r.date>=since&&r.date<=today);
+  const feelings=[...supportEntries].filter(([date])=>date>=since&&date<=today);
+  const latest=feelings.sort(([a],[b])=>b.localeCompare(a))[0]?.[1];
+  const repeated=feelings.filter(([,e])=>e.mood.includes('stressed')||e.mood.includes('worried')).length>=2;
+  const rough=recent.filter(r=>r.sleep_minutes<plan.target*60||r.late_screen_minutes>30).length;
+  let kind='',title='',message='';
+  if(latest?.impact==='yes'||repeated){
+    kind='reach';title='Reach out for support';message='You don’t have to handle this alone. Consider talking with a trusted adult, school counselor, or healthcare professional.';
+  }else if(latest?.mood.startsWith('very-')){
+    kind='now';title='Support check-in';message='Sounds like today was a lot. Want to take a quiet break or talk with someone you trust?';
+  }else if(rough>=2&&!supportEntries.has(today)){
+    kind='check';title='How have you been feeling?';message='You’ve logged a few shorter nights or evenings with more screen time. Want to check in on how you’re feeling?';
+  }else if(rough){
+    kind='reset';title='Evening reset';message='Want to try putting your phone away a little earlier tonight?';
+  }
+  const card=$('support-card'), key=today+kind;
+  card.hidden=!kind||dismissedSupport===key;
+  $('support-title').textContent=title;$('support-message').textContent=message;
+  $('support-checkin').hidden=kind!=='check';
+  $('support-dismiss').onclick=()=>{dismissedSupport=key;card.hidden=true};
+}
+function render(){const latest=readings[0],plan=recoveryPlan(readings,settings,day());renderSupport(plan);$('plan-goals').textContent=(settings.target?'Sleep goal: ':'Default sleep goal: ')+plan.target+' hours.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('profile-open').hidden=!token;$('account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${plan.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart??'—';$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart??'—';$('wind-routine').textContent=plan.windDown+' min before bed · '+plan.routine;$('bedtime').textContent=plan.bedtime??'—';$('bed-note').textContent=plan.wake?`A ${plan.target}-hour window before your ${plan.wake} wake-up.`:'Set your wake-up time in Goals & connections for exact times.';$('screen-plan').textContent=plan.screenBudget?`Up to ${plan.screenBudget} recreational screen minutes ${plan.wake?'between '+plan.screenStart+' and '+plan.detoxStart:'in the final two hours before bed, before your screen-free window'}. Then put recreational screens away.`:'Plan no recreational screen time in the final two hours before bed.';$('reason').textContent=plan.reason;
 const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
 $('rows').replaceChildren();for(const r of readings){const tr=document.createElement('tr');[r.date,duration(r.sleep_minutes),duration(r.screen_minutes),r.late_screen_minutes+' min',r.source].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$('rows').append(tr)}$('history-status').textContent=demo?'Demo mode: readings stay in this browser. Sample data is labeled.':'Your latest 90 readings. Only your account can access them.';const f=$('goals');f.elements.namedItem("target").value=plan.target;f.wake.value=settings.wake??'';f.elements.namedItem('screenBudget').value=settings.screenBudget??'';
 }
 async function load(){demo=!token;readings=demo?JSON.parse(localStorage.getItem('rw-demo')||'null')||sample():await api();readings.sort((a,b)=>b.date.localeCompare(a.date));render()}
 $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{['dashboard','history','goals-connections','settings'].forEach(id=>$(id).hidden=id!==b.dataset.page);document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b))});
-const openLog=()=>{$('reading').reset();$('reading').elements.namedItem('date').value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+const openLog=()=>{$('reading').reset();$('reading').elements.namedItem('date').value=day();$('log').showModal()};$('checkin').onclick=openLog;$('manual').onclick=openLog;$('support-checkin').onclick=openLog;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('reading').onsubmit=async e=>{
   e.preventDefault();
   const form=e.currentTarget,button=e.submitter||form.querySelector('button.primary');
@@ -36,6 +68,9 @@ $('reading').onsubmit=async e=>{
       const saved=JSON.parse(localStorage.getItem('rw-demo')||'[]');
       localStorage.setItem('rw-demo',JSON.stringify([...(saved||[]).filter(x=>x.date!==r.date),r]));
     }else await api('POST',r);
+    supportSession();
+    const mood=String(fields.get('mood')||''),impact=fields.get('impact');
+    if(mood||impact)supportEntries.set(r.date,{mood,impact});
     $('log').close();
     try{await load();toast('Reading saved. Your evening plan is ready.')}
     catch{toast('Reading saved. Refresh to see the updated history.')}
