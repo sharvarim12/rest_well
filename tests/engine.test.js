@@ -19,3 +19,12 @@ test('stale readings do not personalize tonight’s recovery',()=>{
  assert.equal(p.windDown,20);
  assert.match(p.reason,/No check-ins/);
 });
+
+test('default plan shows relative guidance without a wake time',()=>{
+ const p=recoveryPlan([],{},'2026-11-12');
+ assert.equal(p.target,9);assert.equal(p.bedtime,null);assert.equal(p.detoxStart,null);assert.equal(p.screenBudget,30);
+});
+test('screen budget is capped and only the three latest eligible nights count',()=>{
+ const p=recoveryPlan([6,7,8,9,12,13].map((d,i)=>({...valid,date:'2026-11-'+String(d).padStart(2,'0'),sleep_minutes:[420,420,540,540,540,420][i]})),{wake:'07:00',screenBudget:90},'2026-11-12');
+ assert.equal(p.windDown,20);assert.equal(p.screenBudget,60);assert.equal(p.screenStart,'20:00');assert.equal(p.detoxStart,'21:00');assert.equal(p.bedtime,'22:00');
+});
