@@ -3,7 +3,12 @@ import HealthKit
 
 @main
 struct RestwiseSleepApp: App {
-    var body: some Scene { WindowGroup { SleepPreview() } }
+    var body: some Scene { WindowGroup {
+        TabView {
+            SleepPreview().tabItem { Label("Sleep", systemImage: "moon") }
+            ScreenTimeView().tabItem { Label("Screen Time", systemImage: "hourglass") }
+        }
+    } }
 }
 
 struct SleepPreview: View {
