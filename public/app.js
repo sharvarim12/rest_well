@@ -58,11 +58,13 @@ async function submitCredentials(e,signup){
   if(!config.configured){status.textContent='Accounts are temporarily unavailable. Please try again later.';return}
   if(signup&&form.password.value!==form.confirmation.value){status.textContent='The passwords do not match.';return}
   const email=form.email.value.trim(),password=form.password.value;
+  const name=signup?form.elements.namedItem('displayName').value.trim():'';
+  if(signup&&!name){status.textContent='Enter your name.';return}
   button.disabled=true;
   status.textContent=signup?'Requesting a verification email…':'Signing in…';
   try{
     const endpoint=signup?'signup':'token?grant_type=password';
-    const res=await fetch(config.url+'/auth/v1/'+endpoint,{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+    const res=await fetch(config.url+'/auth/v1/'+endpoint,{method:'POST',headers:{apikey:config.key,'Content-Type':'application/json'},body:JSON.stringify({email,password,...(signup?{data:{display_name:name}}:{})})});
     const data=await res.json();
     if(!res.ok&&!signup&&data.error_code==='invalid_credentials'&&$('auth').open){
       openSignup(email,'We couldn’t sign you in. If you’re new, create an account below. Already registered? Go back to sign in or reset your password.');
@@ -181,24 +183,40 @@ async function profileRequest(path,method='GET',body,access=token){
 }
 $('profile-open').onclick=async()=>{
   const form=$('profile-name-form');
-  form.reset();form.querySelector('button').disabled=true;
+  form.reset();form.hidden=true;$('profile-edit').hidden=false;$('profile-edit').disabled=true;$('profile-name').textContent='—';
   $('profile-email').textContent='—';$('profile-status').textContent='Loading your profile…';
   $('profile-password-details').open=false;
   $('profile').showModal();
   try{
     const user=await profileRequest('user');
     $('profile-email').textContent=user.email||'Not available';
-    form.elements.namedItem('displayName').value=user.user_metadata?.display_name||user.user_metadata?.full_name||'';
-    form.querySelector('button').disabled=false;
+    form.elements.namedItem('displayName').value=user.user_metadata?.display_name??user.user_metadata?.full_name??'';
+    form.elements.namedItem('displayName').defaultValue=form.elements.namedItem('displayName').value;
+    $('profile-name').textContent=form.elements.namedItem('displayName').value||'Not set';
+    $('profile-edit').disabled=false;
     $('profile-status').textContent='';
   }catch(e){$('profile-status').textContent=e.message}
+};
+$('profile-edit').onclick=()=>{
+  $('profile-name-form').hidden=false;
+  $('profile-edit').hidden=true;
+  $('profile-name-form').elements.namedItem('displayName').focus();
+};
+$('profile-edit-cancel').onclick=()=>{
+  const form=$('profile-name-form');
+  form.elements.namedItem('displayName').value=form.elements.namedItem('displayName').defaultValue;
+  form.hidden=true;$('profile-edit').hidden=false;$('profile-status').textContent='';
 };
 $('profile-name-form').onsubmit=async e=>{
   e.preventDefault();
   const form=e.currentTarget,button=form.querySelector('button');
   button.disabled=true;
   try{
-    await profileRequest('user','PUT',{data:{display_name:form.elements.namedItem('displayName').value.trim()}});
+    const input=form.elements.namedItem('displayName'),name=input.value.trim();
+    if(!name){$('profile-status').textContent='Enter your name.';return}
+    await profileRequest('user','PUT',{data:{display_name:name}});
+    input.defaultValue=name;input.value=name;
+    $('profile-name').textContent=name;form.hidden=true;$('profile-edit').hidden=false;
     $('profile-status').textContent='Name saved.';
   }catch(e){$('profile-status').textContent=e.message}
   finally{button.disabled=false}
