@@ -25,3 +25,10 @@ header>div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:cent
 .tonight-hero .steps b{display:block;font-size:24px;margin-bottom:8px}
 .tonight-hero summary,#profile summary{font-weight:700}
 @media(max-width:700px){.tonight-hero .steps{grid-template-columns:1fr}}
+
+/* Give the daily thought a distinct, readable accent in light and dark themes. */
+.daily-saying{background:#fff0cb;border:1px solid #e8c777;border-left:5px solid #ad641d;color:#55371a;padding:15px 18px}
+.daily-saying span{color:#774315}
+.daily-saying p{color:inherit;font-size:clamp(16px,2vw,19px);font-weight:650}
+[data-theme="midnight"] .daily-saying{background:#3b2d53;border-color:#70578e;border-left-color:#dcb6ff;color:#fff2ff}
+[data-theme="midnight"] .daily-saying span{color:#e9ccff}
