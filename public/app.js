@@ -206,11 +206,15 @@ $('reset-form').onsubmit=async e=>{
   }catch{status.textContent='Unable to complete the request. Please try again.'}
   finally{button.disabled=false}
 };
-const sayings=['Rest is part of the plan.','One small reset can change the rest of your evening.','You don’t have to finish everything today.','Give tomorrow-you a little head start.','Small habits count, even on messy days.','It’s okay to log off and slow down.','A fresh start can be as simple as putting your phone down.'];
-const sayingKey='rw-saying:'+day();
-let sayingIndex=localStorage.getItem(sayingKey);
-if(sayingIndex===null){sayingIndex=String(Math.floor(Math.random()*sayings.length));localStorage.setItem(sayingKey,sayingIndex)}
-$('daily-saying').textContent=sayings[Number(sayingIndex)]??sayings[0];
+const sayings=["Rest is part of the plan.","One small reset can change the rest of your evening.","You don’t have to finish everything today.","Give tomorrow-you a little head start.","Small habits count, even on messy days.","It’s okay to log off and slow down.","A fresh start can be as simple as putting your phone down.","Take a minute that belongs just to you.","You can start fresh without starting over.","Leave a little room for quiet tonight.","What went well today, even if it was small?","You can care about your goals and still call it a night.","Tomorrow can wait while you rest.","Pick one thing to do for yourself tonight.","A hard day can still end gently.","Your evening doesn’t need a perfect ending.","You’re allowed to pause before the next thing.","Make time for something that helps you feel like yourself.","Some things can wait until morning.","Notice one thing you’re proud of today.","Let tonight be a little simpler.","Small steps are still steps.","Rest doesn’t have to be earned.","A few quiet minutes are yours to keep.","You can be proud of showing up, even on a slow day.","Give yourself the kindness you’d give a friend.","Let one good moment from today come with you into tomorrow.","Today’s pace doesn’t have to be tomorrow’s.","You can pick up where you left off in the morning.","A pause can be the most useful thing you do tonight.","There’s room for a fresh try tomorrow."];
+function refreshDailySaying(){
+  // Use the local calendar date, so daylight saving changes don't skip a quote.
+  const index=Date.parse(day()+'T00:00:00Z')/86400000;
+  $('daily-saying').textContent=sayings[((index%sayings.length)+sayings.length)%sayings.length];
+}
+refreshDailySaying();
+setInterval(refreshDailySaying, 60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDailySaying()});
 async function profileRequest(path,method='GET',body,access=token){
   const response=await fetch(config.url+'/auth/v1/'+path,{method,headers:{apikey:config.key,'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{})},...(body?{body:JSON.stringify(body)}:{})});
   if(!response.ok)throw Error(response.status===401?'Session expired. Sign in again.':'Could not complete this request. Check your details and try again.');
