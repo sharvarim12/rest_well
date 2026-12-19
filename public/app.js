@@ -30,12 +30,12 @@ function renderSupport(plan){
   const recent=readings.filter(r=>r.source!=='sample'&&r.date>=since&&r.date<=today);
   const feelings=[...supportEntries].filter(([date])=>date>=since&&date<=today);
   const latest=feelings.sort(([a],[b])=>b.localeCompare(a))[0]?.[1];
-  const repeated=feelings.filter(([,e])=>e.mood.includes('stressed')||e.mood.includes('worried')).length>=2;
+  const repeated=feelings.filter(([,e])=>e.stress>=4||e.worry>=4).length>=2;
   const rough=recent.filter(r=>r.sleep_minutes<plan.target*60||r.late_screen_minutes>30).length;
   let kind='',title='',message='';
   if(latest?.impact==='yes'||repeated){
     kind='reach';title='Reach out for support';message='You don’t have to handle this alone. Consider talking with a trusted adult, school counselor, or healthcare professional.';
-  }else if(latest?.mood.startsWith('very-')){
+  }else if(latest?.stress===5||latest?.worry===5){
     kind='now';title='Support check-in';message='Sounds like today was a lot. Want to take a quiet break or talk with someone you trust?';
   }else if(rough>=2&&!supportEntries.has(today)){
     kind='check';title='How have you been feeling?';message='You’ve logged a few shorter nights or evenings with more screen time. Want to check in on how you’re feeling?';
@@ -121,8 +121,13 @@ $('reading').onsubmit=async e=>{
       localStorage.setItem('rw-demo',JSON.stringify([...(saved||[]).filter(x=>x.date!==r.date),r]));
     }else await api('POST',r);
     supportSession();
-    const mood=String(fields.get('mood')||''),impact=fields.get('impact');
-    if(mood||impact)supportEntries.set(r.date,{mood,impact});
+    const rating=name=>{
+      const value=Number(fields.get(name));
+      return Number.isInteger(value)&&value>=1&&value<=5?value:null;
+    };
+    const stress=rating('stress'),worry=rating('worry'),impact=fields.get('impact');
+    if(stress!==null||worry!==null||impact)supportEntries.set(r.date,{stress,worry,impact});
+    else supportEntries.delete(r.date);
     $('log').close();
     try{await load();toast('Reading saved. Your evening plan is ready.')}
     catch{toast('Reading saved. Refresh to see the updated history.')}
