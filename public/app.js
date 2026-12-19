@@ -59,7 +59,49 @@ $('welcome-demo').onclick=()=>{
 };
 syncWelcome();
 function render(){syncWelcome();const latest=readings[0],plan=recoveryPlan(readings,settings,day());renderSupport(plan);$('screen-time-total').textContent=latest?duration(latest.screen_minutes):'—';$('screen-time-late').textContent=latest?latest.late_screen_minutes+' min':'—';$('screen-time-date').textContent=latest?(latest.source==='sample'?'Sample reading · ':'Latest reading · ')+latest.date:'No screen time logged yet.';$('plan-goals').textContent=(settings.target?'Sleep goal: ':'Default sleep goal: ')+plan.target+' hours.';$('mode').textContent=demo?'Demo · sample / browser readings':'Private account · manual readings';$('account').textContent=token?'Sign out':'Sign in';$('create-account').hidden=Boolean(token);$('profile-open').hidden=!token;$('account').hidden=Boolean(token);$('sleep').textContent=latest?duration(latest.sleep_minutes):'No readings';$('screen').textContent=latest?duration(latest.screen_minutes):'—';$('late').textContent=latest?latest.late_screen_minutes+' min':'—';$('sleep-note').textContent=latest?`${latest.date} · Goal ${plan.target} hours`:'Log your first day';$('detox-time').textContent=plan.detoxStart??'—';$('detox-note').textContent=`Try ${plan.detox} minutes without screens before bed.`;$('wind-time').textContent=plan.windStart??'—';$('wind-routine').textContent=plan.windDown+' min before bed · '+plan.routine;$('bedtime').textContent=plan.bedtime??'—';$('bed-note').textContent=plan.wake?`A ${plan.target}-hour window before your ${plan.wake} wake-up.`:'Set your wake-up time in Goals & connections for exact times.';$('screen-plan').textContent=plan.screenBudget?`Up to ${plan.screenBudget} recreational screen minutes ${plan.wake?'between '+plan.screenStart+' and '+plan.detoxStart:'in the final two hours before bed, before your screen-free window'}. Then put recreational screens away.`:'Plan no recreational screen time in the final two hours before bed.';$('reason').textContent=plan.reason;
-const chart=$('chart');chart.replaceChildren();const recent=readings.slice(0,7).reverse();const max=Math.max(600,...recent.flatMap(r=>[r.sleep_minutes,r.screen_minutes]));for(const r of recent){const g=document.createElement('div');g.className='group';const bars=document.createElement('div');bars.className='bars';for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){const b=document.createElement('div');b.className='bar '+cl;b.style.height=`${r[key]/max*180}px`;b.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;const value=document.createElement('span');value.className='bar-value';value.textContent=`${Math.floor(r[key]/60)}:${String(r[key]%60).padStart(2,'0')}`;b.append(value);bars.append(b)}const label=document.createElement('small');label.textContent=r.date.slice(5);g.append(bars,label);chart.append(g)}chart.setAttribute('aria-label',recent.length?'Sleep and screen time comparison. '+recent.map(r=>`${r.date}: sleep ${duration(r.sleep_minutes)}, screens ${duration(r.screen_minutes)}`).join('; '):'No readings yet');if(!recent.length)chart.textContent='Your trends will appear after your first check-in.';
+const chart=$('chart');
+chart.replaceChildren();
+const recent=readings.slice(0,7).reverse();
+chart.setAttribute('aria-label',recent.length
+  ? 'Sleep and screen time comparison. Horizontal axis: date. Vertical axis: hours. '+recent.map(r=>`${r.date}: sleep ${duration(r.sleep_minutes)}, screens ${duration(r.screen_minutes)}`).join('; ')
+  : 'No readings yet');
+if(recent.length){
+  const largestHours=Math.max(10,...recent.flatMap(r=>[r.sleep_minutes/60,r.screen_minutes/60]));
+  const tickStep=largestHours>12?4:2;
+  const maxHours=Math.ceil(largestHours/tickStep)*tickStep;
+  const yTitle=document.createElement('span');
+  yTitle.className='chart-y-title';yTitle.textContent='Hours';
+  const yAxis=document.createElement('div');yAxis.className='chart-y-axis';
+  const viewport=document.createElement('div');viewport.className='chart-viewport';
+  viewport.tabIndex=0;viewport.setAttribute('role','group');
+  viewport.setAttribute('aria-label','Reading dates and bars; scroll horizontally to view all dates');
+  const plot=document.createElement('div');plot.className='chart-plot';
+  const grid=document.createElement('div');grid.className='chart-grid';grid.setAttribute('aria-hidden','true');
+  for(let hours=0;hours<=maxHours;hours+=tickStep){
+    const tick=document.createElement('span');tick.className='chart-tick';
+    tick.textContent=String(hours);tick.style.bottom=`${hours/maxHours*100}%`;yAxis.append(tick);
+    const line=document.createElement('span');line.className='chart-gridline';
+    line.style.bottom=`${hours/maxHours*100}%`;grid.append(line);
+  }
+  plot.append(grid);
+  for(const r of recent){
+    const group=document.createElement('div');group.className='group';
+    const bars=document.createElement('div');bars.className='bars';
+    for(const [key,cl] of [['sleep_minutes',''],['screen_minutes','screen']]){
+      const bar=document.createElement('div');bar.className='bar '+cl;
+      bar.style.height=`${r[key]/(maxHours*60)*180}px`;
+      bar.title=`${r.date}: ${key==='sleep_minutes'?'Sleep':'Screens'} ${duration(r[key])}`;
+      const value=document.createElement('span');value.className='bar-value';
+      value.textContent=`${Math.floor(r[key]/60)}:${String(r[key]%60).padStart(2,'0')}`;
+      bar.append(value);bars.append(bar);
+    }
+    const date=document.createElement('small');date.className='chart-date';date.textContent=r.date.slice(5);date.title=r.date;
+    group.append(bars,date);plot.append(group);
+  }
+  viewport.append(plot);
+  const xTitle=document.createElement('span');xTitle.className='chart-x-title';xTitle.textContent='Date (MM-DD)';
+  chart.append(yTitle,yAxis,viewport,xTitle);
+}else chart.textContent='Your trends will appear after your first check-in.';
 $('rows').replaceChildren();for(const r of readings){const tr=document.createElement('tr');[r.date,duration(r.sleep_minutes),duration(r.screen_minutes),r.late_screen_minutes+' min',r.source].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});$('rows').append(tr)}$('history-status').textContent=demo?'Demo mode: readings stay in this browser. Sample data is labeled.':'Your latest 90 readings. Only your account can access them.';const f=$('goals');f.elements.namedItem("target").value=plan.target;f.wake.value=settings.wake??'';f.elements.namedItem('screenBudget').value=settings.screenBudget??'';
 }
 async function load(){demo=!token;readings=demo?JSON.parse(localStorage.getItem('rw-demo')||'null')||sample():await api();readings.sort((a,b)=>b.date.localeCompare(a.date));render()}
