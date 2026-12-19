@@ -1,5 +1,5 @@
 # Restwise
-A responsive adult wellness starter: sleep and screen-time check-ins, trends, explainable evening suggestions, CSV export, private accounts, and deletion.
+A responsive teen wellness starter: sleep and screen-time check-ins, trends, explainable evening suggestions, CSV export, private accounts, and deletion.
 
 ## Run locally
 Requires Node 22+.
