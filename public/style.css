@@ -47,3 +47,11 @@ body.show-welcome>#welcome{display:block}
 #welcome-signup{background:#33483c;color:#fff}#welcome-signup:hover{background:#25372c}
 .welcome-features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.welcome-features article{background:#fff;border-color:#d8ddd4}
 @media(max-width:650px){.welcome-features{grid-template-columns:1fr}}
+
+
+/* Keep exact hour:minute values visible above both series, including zero. */
+.chart{height:250px;overflow-x:auto;gap:12px;padding-top:24px;padding-bottom:8px}
+.chart .group{min-width:68px}
+.chart .bars{gap:6px}
+.chart .bar{position:relative;width:30px;flex-shrink:0}
+.bar-value{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:5px;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
