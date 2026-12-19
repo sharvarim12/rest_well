@@ -49,9 +49,21 @@ body.show-welcome>#welcome{display:block}
 @media(max-width:650px){.welcome-features{grid-template-columns:1fr}}
 
 
-/* Keep exact hour:minute values visible above both series, including zero. */
-.chart{height:250px;overflow-x:auto;gap:12px;padding-top:24px;padding-bottom:8px}
-.chart .group{min-width:68px}
-.chart .bars{gap:6px}
-.chart .bar{position:relative;width:30px;flex-shrink:0}
+/* Shared hour scale and fixed y-axis; dates and bars scroll together on phones. */
+.chart{display:grid;grid-template-columns:38px minmax(0,1fr);grid-template-rows:22px auto 24px;align-items:start;gap:0 8px;height:auto;overflow:visible;padding:0;--plot-height:180px;--plot-headroom:24px}
+.chart-y-title{grid-column:1 / -1;grid-row:1;font-size:11px;color:var(--muted)}
+.chart-y-axis{grid-column:1;grid-row:2;position:relative;height:var(--plot-height);margin-top:var(--plot-headroom);border-right:1px solid var(--muted)}
+.chart-tick{position:absolute;right:8px;transform:translateY(50%);font-size:11px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums}
+.chart-viewport{grid-column:2;grid-row:2;overflow-x:auto;padding-top:var(--plot-headroom);padding-bottom:8px;min-width:0}
+.chart-viewport:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.chart-plot{position:relative;display:flex;gap:12px;width:100%;min-width:548px}
+.chart .group{position:relative;z-index:1;flex:1;min-width:68px;text-align:center}
+.chart .bars{height:var(--plot-height);gap:6px}
+.chart .bar{position:relative;width:30px;flex-shrink:0;min-height:0}
 .bar-value{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:5px;white-space:nowrap;font-size:11px;font-weight:650;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums}
+.chart .chart-date{display:block;line-height:24px;font-size:10px;color:var(--muted)}
+.chart-x-title{grid-column:2;grid-row:3;text-align:center;font-size:11px;color:var(--muted)}
+.chart-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);pointer-events:none}
+.chart-gridline{position:absolute;left:0;right:0;border-top:1px solid var(--border)}
+
+.chart-gridline:first-child{border-color:var(--muted)}
